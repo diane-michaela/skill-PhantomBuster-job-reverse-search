@@ -1,7 +1,7 @@
 <img width="482" height="482" alt="phantombuster (1)" src="https://github.com/user-attachments/assets/2bc83dc9-05c5-4143-b320-af90459cb675" />
 
 
-# Job Reversed Search: a Claude skill (also runs as a ChatGPT GPT)
+# Job Reversed Search: a Claude skill (also runs as a ChatGPT)
 
 Find the companies hiring for a stack or a role by searching LinkedIn job posts through Google,
 then hand the people search to PhantomBuster.

@@ -75,31 +75,43 @@ const roleOf = (title, company, src) => {
   if (parts.length === 1) return stripCompany(parts[0], company).replace(/^[-–—|,.\s]+/, '').trim();
   return (src === 'Lever' ? parts.join(' - ') : parts[0]).trim();
 };
-const s2w=s=>s.split('-').filter(Boolean).map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(' ');const pus=p=>{let slug=p.replace(/^\/jobs\/view\//,'').replace(/\/$/,'');try{slug=decodeURIComponent(slug)}catch(e){}const mm=slug.match(/^(.+)-at-(.+)-\d+$/i);if(!mm)return null;return{role:s2w(mm[1]),company:s2w(mm[2])}};const pt=t=>{let mm=t.match(/^(.*?)\s+hiring\s+(.*?)\s+in\s+(.*?)\s*\|\s*LinkedIn\s*$/i);if(mm)return{c:mm[1].trim(),r:mm[2].trim()};mm=t.match(/^(.*?)\schez\s(.*?)\s*\|\s*LinkedIn\s*$/i);if(mm)return{c:mm[2].split(/\s[—–]\s/)[0].trim(),r:mm[1].trim()};mm=t.match(/^(.*?)\srecrute\s(?:pour\s(?:un poste|des postes)\sde\s|une?\s)?(.*?)\s*\|\s*LinkedIn\s*$/i);if(mm)return{c:mm[1].trim(),r:mm[2].split(/\s[—–]\s/)[0].trim()};mm=t.match(/^(.*?)\sat\s(.*?)\s*\|\s*LinkedIn\s*$/i);if(mm)return{c:mm[2].trim(),r:mm[1].trim()};mm=t.match(/^(.*?)\s-\s(.*?)\s*\|\s*LinkedIn\s*$/i);if(mm)return{c:mm[2].trim(),r:mm[1].trim()};return{c:'',r:t}};
+const s2w=s=>s.split('-').filter(Boolean).map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(' ');const pus=p=>{let slug=p.replace(/^\/jobs\/view\//,'').replace(/\/$/,'');try{slug=decodeURIComponent(slug)}catch(e){}const mm=slug.match(/^(.+)-at-(.+)-\d+$/i);if(!mm)return null;return{role:s2w(mm[1]),company:s2w(mm[2])}};const cut=c=>{c=(c||'').trim();return/(\.\.\.|…)\s*$/.test(c)?'':c};const notCo=c=>!c||/\b[HFM]\s*\/\s*[HFMXD]\b|\b(hybrid|remote|t[ée]l[ée]travail|cdi|cdd|stage|stagiaire|freelance|alternance|internship)\b|,|\b(engineer|engineering|ing[ée]nieur|consultant|specialist|d[ée]veloppeur|developer|manager|architect|architecte|services|foundations)\b|^(paris|lyon|bordeaux|nantes|lille|toulouse|marseille|nice|rennes|strasbourg|montpellier|grenoble|france|[iî]le[- ]de[- ]france|remote)\b/i.test(c);const pt=t=>{let mm=t.match(/^(.*?)\s+hiring\s+(.*?)\s+in\s+(.*?)\s*\|\s*LinkedIn\s*$/i);if(mm)return{c:cut(mm[1]),r:mm[2].trim()};mm=t.match(/^(.*?)\schez\s(.*?)\s*\|\s*LinkedIn\s*$/i);if(mm)return{c:cut(mm[2].split(/\s[—–]\s/)[0]),r:mm[1].trim()};mm=t.match(/^(.*?)\srecrute\s(?:pour\s(?:un poste|des postes)\sde\s|une?\s)?(.*?)\s*\|\s*LinkedIn\s*$/i);if(mm)return{c:cut(mm[1]),r:mm[2].split(/\s[—–]\s/)[0].trim()};mm=t.match(/^(.*?)\sat\s(.*?)\s*\|\s*LinkedIn\s*$/i);if(mm)return{c:cut(mm[2]),r:mm[1].trim()};const tt=t.replace(/\s*\|\s*LinkedIn\s*$/i,'');const parts=tt.split(/\s-\s/);if(parts.length>1){const last=cut(parts[parts.length-1]);if(!notCo(last))return{c:last,r:parts.slice(0,-1).join(' - ').trim()}}return{c:'',r:tt}};
 const KEY='jrs-rows';
 const start=+(new URL(location.href).searchParams.get('start')||0);
 if(start===0) sessionStorage.removeItem(KEY);
 const store=JSON.parse(sessionStorage.getItem(KEY)||'[]');
-const seen=new Set(store.map(r=>r[6]));
+const keyOf=(url,title)=>/linkedin\.com\/jobs\/view/.test(url)?url:'t:'+title.toLowerCase();
+const seen=new Set(store.map(r=>keyOf(r[6],r[0])));const seenT=new Set(store.map(r=>'t:'+r[0].toLowerCase()));
+const qcc=((new URL(location.href).searchParams.get('q')||'').match(/site:([a-z]{2}|www)\.linkedin\.com/i)||[])[1]||'xx';
+const ccUrl=/^[a-z]{2}$/i.test(qcc)?'https://'+qcc.toLowerCase()+'.linkedin.com/':'';
 const body=document.body.innerText;
-const captcha=/unusual traffic|recaptcha/i.test(body)||!!document.querySelector('#captcha-form');
+const captcha=/unusual traffic|recaptcha/i.test(body)||!!document.querySelector('#captcha-form')||/\/sorry\//.test(location.href);
 const omitted=/omis certains r|omitted some entries|omitido algunas/i.test(body);
-let added=0;
-document.querySelectorAll('a[href*="linkedin.com/jobs/view"]').forEach(a=>{
-  let pu;try{pu=new URL(a.href)}catch(e){return}
-  if(/\.translate\.goog$/i.test(pu.hostname)){const inner=pu.searchParams.get('u');if(!inner)return;try{pu=new URL(inner)}catch(e){return}}
-  if(!pu.hostname.endsWith('linkedin.com')||!pu.pathname.startsWith('/jobs/view'))return;
-  const url=pu.origin+pu.pathname; if(seen.has(url))return; seen.add(url);
-  const title=((a.querySelector('h3')||a).textContent||'').trim().replace(/\s+/g,' ');
-  const snippet=(blockOf(a).textContent||'').replace(/\s+/g,' ');
-  const bolds=[...blockOf(a).querySelectorAll('em, b')].map(e=>e.textContent||'');
-  const si=pus(pu.pathname); const ft=pt(title);
-  const g=locate(title,snippet,'LinkedIn',bolds,url);
+let added=0,gotoLinks=0;
+// Since December 2026 Google often links results to https://www.google.com/goto?url=... instead of
+// the LinkedIn post: those rows keep the Google link (resolve it later with resolve_goto.py).
+document.querySelectorAll('a[href]').forEach(a=>{
+  const h=a.querySelector('h3'); if(!h)return;
+  let blk=a; for(let i=0;i<6&&blk.parentElement;i++){blk=blk.parentElement;if(blk.querySelector('cite'))break}
+  const ct=blk.querySelector('cite');
+  let pu;try{pu=new URL(a.getAttribute('href'),'https://www.google.com')}catch(e){return}
+  if(pu.pathname==='/url'){const q=pu.searchParams.get('q')||pu.searchParams.get('url');if(q&&/linkedin\.com/.test(q)){try{pu=new URL(q)}catch(e){}}}
+  if(/\.translate\.goog$/i.test(pu.hostname)){const inner=pu.searchParams.get('u');if(inner){try{pu=new URL(inner)}catch(e){}}}
+  const real=pu.hostname.endsWith('linkedin.com')&&pu.pathname.startsWith('/jobs/view');
+  const isGoto=pu.hostname.endsWith('google.com')&&pu.pathname==='/goto';
+  if(!real&&!(isGoto&&ct&&/linkedin\.com/i.test(ct.textContent)))return;
+  const title=(h.textContent||'').trim().replace(/\s+/g,' ');
+  const url=real?pu.origin+pu.pathname:pu.href;
+  const k=keyOf(url,title); if(seen.has(k)||(!real&&seenT.has('t:'+title.toLowerCase())))return; seen.add(k); seenT.add('t:'+title.toLowerCase());
+  const snippet=(blk.textContent||'').replace(/\s+/g,' ');
+  const bolds=[...blk.querySelectorAll('em, b')].map(e=>e.textContent||'');
+  const si=real?pus(pu.pathname):null; const ft=pt(/\|\s*LinkedIn\s*$/i.test(title)?title:title+' | LinkedIn');
+  const g=locate(title,snippet,'LinkedIn',bolds,real?url:ccUrl);
   store.push([title,(si&&si.company)||ft.c,(si&&si.role)||ft.r,g.loc,g.pays,stackOf(title,snippet,bolds),url]);
-  added++;
+  added++; if(isGoto)gotoLinks++;
 });
 sessionStorage.setItem(KEY,JSON.stringify(store));
-return JSON.stringify({page:start/10+1,newRows:added,total:store.length,captcha,omitted});
+return JSON.stringify({page:start/10+1,newRows:added,total:store.length,captcha,omitted,gotoLinks});
 })()
 
 /* ---------------------------------------------------------------------

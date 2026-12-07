@@ -14,6 +14,7 @@ The value of this skill is speed and a clean hand-off. Claude builds a precise q
 - **Never open job postings and never loop through job descriptions.** No fetching each posting, no guest-API loops, no keyword verification per job. Google's title and preview text are the whole input. If the user wants dates, status, applicant counts, work mode or verified keywords, that is the LinkedIn Job Scraper in Phase D, not Claude.
 - **Never solve or work around a CAPTCHA.** If Google shows one, stop and ask the user to solve it in their own browser, then continue.
 - **Google only, through the bookmarklet or the connected browser.** Never use Firecrawl, Serper, SerpAPI or any other search API or scraping service, even when a key is available. If no browser is connected, give the user the bookmarklet and wait for their CSV.
+- **Go easy on Google.** Since December 2026 Google blocks connections that load result pages fast. The scripts already wait 5 to 8 seconds between pages: never shorten that pause, and never run searches back to back.
 - **One CSV file only, always shown in Claude, never Google Drive.** The only output file is `postings.csv`, and it is always delivered here in Claude as a file card (present it), whatever its size. Never leave it only in the browser's Downloads folder. Do not make a separate company list. Never create a Google Sheet, a Google Drive file, an Excel file or a Claude Doc, even when a Drive or Sheets connector is connected, and do not offer to. Do not call any Google Drive or Google Sheets tool while running this skill.
 - **This skill does not search people.** LinkedIn Recruiter operators (headline:, skills:, seniority:, yoe:, functions:, etc.) mean nothing to Google. Do not use them here.
 
@@ -75,15 +76,15 @@ The six first ones were tested in one run (17 Nov 2026) and all returned posting
 
 Two ways, depending on the setup:
 
-1. **User runs it (default, works for anyone):** give the user the Google search URL and the bookmarklet in `scripts/bookmarklet.js`. One click on the first results page is enough: it goes through the following Google pages by itself (up to 30, about 1 second apart), stops when a page brings no new job, removes duplicates and downloads a CSV named `linkedin-jobs-<country code>-<timestamp>.csv` with the columns ID, Title, Company, Role, Location, Country code, Stack, Source, URL. **Country code is the code of the LinkedIn subdomain in capitals** (FR, UK, PL, ES, PT, LT...), or `?` when the URL has none (www.linkedin.com). The user then drops that CSV in the chat. For several countries, the user runs the bookmarklet once per country search and drops all the CSVs.
+1. **User runs it (default, works for anyone):** give the user the Google search URL and the bookmarklet in `scripts/bookmarklet.js`. One click on the first results page is enough: it opens a small Google window (pop-up) and shows the following result pages in it one by one, 5 to 8 seconds apart (about 1 to 2 minutes for 10 pages), stops when a page brings no new job, removes duplicates and downloads a CSV named `linkedin-jobs-<country code>-<timestamp>.csv` with the columns ID, Title, Company, Role, Location, Country code, Stack, Source, URL. **Country code is the code of the LinkedIn subdomain in capitals** (FR, UK, PL, ES, PT, LT...), or `?` when the URL has none (www.linkedin.com). The user then drops that CSV in the chat. For several countries, the user runs the bookmarklet once per country search and drops all the CSVs.
    Install steps to give the user (once):
    1. Show the bookmarks bar: Cmd+Shift+B (Mac) or Ctrl+Shift+B (Windows).
    2. Right-click the bar, then Add page (Chrome, Brave) or Add favorite (Edge). Name it `LinkedIn jobs to CSV`.
    3. In the URL field, paste the whole `javascript:` line found at the very bottom of `scripts/bookmarklet.js`, under READY-TO-PASTE BOOKMARKLET. It is full of `%20`, which is normal. Give this line exactly as written in the file, never rewrite or shorten it.
-   4. Open the Google search, wait for the results, click the bookmark once and wait for the "Done" message. If Google shows a CAPTCHA, solve it, then click again.
+   4. Open the Google search, stay on page 1, click the bookmark once and wait for the "Done" message. Do not close or click the small Google window while it works. If Chrome blocks the pop-up, click the icon at the right of the address bar, choose "Always allow pop-ups from google.com", and click the bookmark again. If Google shows a CAPTCHA, solve it, wait a while, then click again.
 2. **Claude runs it (when a browser tool is connected):** never rewrite the extraction logic by hand. Use the ready scripts, which hold the bookmarklet's own code, so columns and values are identical to a bookmarklet CSV.
-   - **Fast mode (default).** Open the Google URL in a tab, check page 1 loaded without a CAPTCHA, then run `scripts/fast-extract.js` once in that page. It fetches the following pages in the background, so the tab stays on page 1, and returns the row count, pages read and why it stopped. Then bring the rows into Claude with `scripts/readback.js` (see below).
-   - **Visible mode (only if the user wants to watch the pages load).** Use `scripts/page-extract.js`: navigate the tab page by page (&start=10, 20, ...) and run it on each page, then its FINALIZE snippet. Slower, about 3 to 5 times longer.
+   - **Fast mode (default).** Open the Google URL in a tab, check page 1 loaded without a CAPTCHA, then run `scripts/fast-extract.js` once in that page. It opens a small Google pop-up window and shows the following pages in it one by one, 5 to 8 seconds apart (Google no longer lets a script load result pages in the background), so the tab stays on page 1. It returns the row count, pages read, why it stopped and `gotoLinks` (see "Google redirect links" below). If it stops with "popup blocked", ask the user to allow pop-ups for google.com in that Chrome, or use visible mode. Then bring the rows into Claude with `scripts/readback.js` (see below).
+   - **Visible mode (only if the user wants to watch the pages load).** Use `scripts/page-extract.js`: navigate the tab page by page (&start=10, 20, ...) and run it on each page, then its FINALIZE snippet. Wait 5 to 8 seconds between two pages.
    - **Bringing the rows into Claude (always).** Run `scripts/readback.js` once in the same tab: it makes a compact copy of the rows (constant parts removed), keeps it in `window.jrsCompact` and in sessionStorage under `jrs-compact`, and returns the country, timestamp, URL prefix, row count and length. Read it with `sessionStorage.getItem('jrs-compact').slice(a, b)` in slices of 950 characters, about 10 slices per browser call (browser_batch), and append each call's output to the container straight away. Copy the text exactly; never paraphrase or tidy it. Then close the tab you opened.
    - **Several countries.** Run the countries one after the other in the same tab: navigate to the country's Google URL, check page 1, run `fast-extract.js`, which also saves that country's rows in sessionStorage under `jrs-<country code>` (jrs-uk, jrs-pl...). Then, still before moving on, set `KEY = 'jrs-<country code>'` on the first line of `readback.js`, run it, and save the slices to `<country code>.txt` (uk.txt, pl.txt...) in the container. Read each country back before starting the next one, so a CAPTCHA never costs a country already collected. Pause about 20 seconds between countries: Google blocks fast series of searches.
    - **CAPTCHA in the middle of a multi-country run:** stop, tell the user which countries are already saved and which one is blocked, ask them to reload that page and solve the CAPTCHA in the Chrome window, then rerun the blocked country and continue with the rest.
@@ -93,8 +94,18 @@ Either way:
 - Google shows 10 results per page. The num=100 parameter no longer works.
 - Stop at the notice "In order to show you the most relevant results, we have omitted some entries" (French: "omis certains résultats"). That means the search is complete.
 - Stop at a CAPTCHA and hand over to the user.
-- Remove duplicates using the job ID (the long number at the end of the posting URL).
+- Remove duplicates using the job ID (the long number at the end of the posting URL). Rows still holding a Google redirect link have no job ID yet: resolve them first (below).
 - Say plainly that Google sometimes loosens the AND, so a few rows may not truly match. Verification happens in Phase D.
+
+**Google redirect links (only when they show up).** Since December 2026, Google sometimes hides the LinkedIn link of each result behind an encrypted `https://www.google.com/goto?url=...` link. Some days it shows the real LinkedIn links, some days the redirect links: the scripts read both. When the URL column holds `google.com/goto` links (or `gotoLinks` is true), those rows still open the right post when clicked, but:
+- the LinkedIn Job Scraper in Phase D only accepts `linkedin.com/jobs/view` URLs;
+- duplicates cannot be removed by job ID;
+- the company comes only from the Google title, which is sometimes cut. The scripts leave Company empty rather than guess.
+
+Then resolve them with `scripts/resolve_goto.py` (Python 3, nothing to install) before Phase C: `python3 resolve_goto.py <file>.csv` writes `<file>-resolved.csv` with the real LinkedIn URLs, and fills an empty Company or Role from the URL. It reads only the redirect answer Google sends back (the Location header); it never opens LinkedIn or the job postings, so the hard limits still hold. One request every 2 to 3 seconds, stops at the first Google block. Run it the same day as the export.
+- **Claude Code or any setup with a terminal and internet:** tell the user, then run it.
+- **claude.ai, ChatGPT or any sandbox without internet access:** give the user the file and the command, and wait for the resolved CSV.
+When the URL column already holds LinkedIn links, skip this step: there is nothing to resolve.
 
 ## Phase C: Deliver
 
@@ -125,7 +136,7 @@ End every run by proposing this chain. Always suggest running it on the **Produc
 **Golden rule: the people phantoms take LinkedIn company page URLs, never company names.** A company name typed into them returns nothing useful. That is why the order below matters.
 
 1. **[LinkedIn Job Scraper](https://phantombuster.com/automations/linkedin/6772788738377011/linkedin-job-scraper)**
-   - Input: the URL column of `postings.csv`, Product rows.
+   - Input: the URL column of `postings.csv`, Product rows. Every URL must be a `linkedin.com/jobs/view` link: resolve any `google.com/goto` link first (Phase B).
    - Output: the full job description, posting date, whether it is still open, applicant count, work mode, a real check that the stack is in the posting, and `companyUrl` (the LinkedIn company page URL).
    - This step replaces everything Claude must not do in Phases B and C (opening postings, verifying keywords). It also produces the company page URLs that step 2 needs.
 2. **[LinkedIn Company Employees Export](https://phantombuster.com/automations/linkedin/3295/linkedin-company-employees-export)**

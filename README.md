@@ -66,6 +66,8 @@ per country search).
    `scripts/merge-countries.py` and `scripts/build-postings.py`.
    Why: the GPT needs the query rules, the bookmarklet line to give you, and the two scripts
    that build `postings.csv`. The other scripts only serve Claude in Chrome, leave them out.
+   Keep `scripts/resolve_goto.py` on your own computer: ChatGPT's Code Interpreter has no
+   internet access, so it cannot run it (see "December 2026" below).
 4. Under **Capabilities**, turn on **Code Interpreter & Data Analysis**.
    Why: without it, the GPT cannot run the scripts or give you the CSV file.
 
@@ -85,6 +87,39 @@ The skill runs only when you ask for it, for example:
 "job reversed search: React TypeScript Figma, France, stack focus", or
 "run it for the UK, Poland and Spain".
 
+## December 2026: Google changed how it shows LinkedIn job results
+
+In early December 2026 Google changed its results page in two ways:
+
+1. **It sometimes hides the LinkedIn link.** Each result then points to an encrypted Google
+   link, `https://www.google.com/goto?url=...`, instead of `linkedin.com/jobs/view/...`. The
+   LinkedIn URL is nowhere in the page, and a script running in the page is not allowed to read
+   where the Google link leads (the browser blocks it). Some days Google still shows the real
+   LinkedIn links: the scripts read both.
+2. **It no longer lets a script load the next result pages in the background**, and it blocks
+   connections that load pages fast.
+
+What the skill does about it:
+
+- **The bookmarklet and the browser scripts now show each results page** in a small Google
+  window, one by one, 5 to 8 seconds apart, and read what is displayed, like someone browsing.
+  Allow pop-ups for google.com the first time.
+- **When the URL column holds `google.com/goto` links, run `scripts/resolve_goto.py`** on the CSV:
+
+  ```
+  python3 resolve_goto.py ~/Downloads/linkedin-jobs-FR-<number>.csv
+  ```
+
+  It writes `linkedin-jobs-FR-<number>-resolved.csv` with the real `linkedin.com/jobs/view/...`
+  links (about 2 to 3 seconds per post), and fills an empty Company from the URL.
+  Why it is needed: the LinkedIn Job Scraper phantom only accepts LinkedIn job URLs, and
+  duplicates are removed using the job ID at the end of that URL.
+  How it works: outside the browser, Google answers the redirect link with the LinkedIn address.
+  The script reads only that answer. It never opens LinkedIn or the job posts.
+  Python 3, nothing to install. In Claude Code, Claude runs it. In claude.ai and ChatGPT, run it
+  on your computer and drop the resolved CSV in the chat.
+- **When the URL column already holds LinkedIn links, skip it.** There is nothing to resolve.
+
 ## What's inside
 
 | File | Role |
@@ -97,4 +132,5 @@ The skill runs only when you ask for it, for example:
 | `scripts/readback.js` | Brings the collected rows back into Claude |
 | `scripts/merge-countries.py` | Merges several countries into one list and removes postings found twice |
 | `scripts/build-postings.py` | Builds `postings.csv` with the Company type column |
+| `scripts/resolve_goto.py` | Only when Google gives redirect links: swaps them for the real LinkedIn links |
 | `chatgpt/instructions.txt` | The ChatGPT version of `SKILL.md`, to paste into a custom GPT |
